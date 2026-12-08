@@ -1,0 +1,6 @@
+:root{font-family:'Playfair Display',Georgia,serif;color:#3a2410;background:#fdf8f0;color-scheme:light;font-synthesis:none;text-rendering:optimizeLegibility;-webkit-font-smoothing:antialiased;scroll-behavior:smooth}
+*{box-sizing:border-box}
+body{margin:0;background:#fdf8f0;color:#3a2410}
+#root{width:100%;max-width:none;margin:0;border:0;text-align:left;display:block;min-height:0}
+h1,h2,h3{font-family:'Playfair Display',Georgia,serif;letter-spacing:0;color:inherit}
+p{margin:0}
