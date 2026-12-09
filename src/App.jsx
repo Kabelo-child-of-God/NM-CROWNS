@@ -4,12 +4,16 @@ import {
   ChevronDown, ChevronRight, Check, Gem, Feather, Menu, X, MessageCircle,
 } from 'lucide-react';
 import { supabase } from './lib/supabase';
+import { api, getToken, setToken } from './lib/api';
+import AuthModal from './AuthModal';
+import CartDrawer from './CartDrawer';
 import './App.css';
 
-const products = [
-  { name: '18 Rolls', price: 140, image: '/images/p18.jpg' },
-  { name: '24 Rolls', price: 180, image: '/images/p24.jpg' },
-  { name: '48 Rolls', price: 300, image: '/images/p48.jpg' },
+// Shown until the real products load from the API
+const FALLBACK_PRODUCTS = [
+  { id: 1, name: '18 Rolls', price: 140, image: '/images/p18.jpg' },
+  { id: 2, name: '24 Rolls', price: 180, image: '/images/p24.jpg' },
+  { id: 3, name: '48 Rolls', price: 300, image: '/images/p48.jpg' },
 ];
 
 function InstagramIcon({ size = 18 }) {
@@ -46,8 +50,70 @@ function Logo({ className = '' }) {
 }
 
 function App() {
-  const [cartCount, setCartCount] = useState(0);
+  const [products, setProducts] = useState(FALLBACK_PRODUCTS);
+  const [cart, setCart] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('nmcrown_cart')) || []; } catch { return []; }
+  });
+  const [cartOpen, setCartOpen] = useState(false);
+  const [authNotice, setAuthNotice] = useState('');
+  const [resumeCheckout, setResumeCheckout] = useState(false);
+  const cartCount = cart.reduce((n, i) => n + i.qty, 0);
+
+  useEffect(() => {
+    try { localStorage.setItem('nmcrown_cart', JSON.stringify(cart)); } catch { /* ignore */ }
+  }, [cart]);
+
+  useEffect(() => {
+    api.products()
+      .then((list) => { if (Array.isArray(list) && list.length) setProducts(list); })
+      .catch(() => { /* keep the fallback list */ });
+  }, []);
+
+  const addToCart = (p) => {
+    setCart((c) => {
+      const found = c.find((i) => i.id === p.id);
+      if (found) return c.map((i) => (i.id === p.id ? { ...i, qty: Math.min(i.qty + 1, 100) } : i));
+      return [...c, { id: p.id, name: p.name, price: p.price, image: p.image, qty: 1 }];
+    });
+    setCartOpen(true);
+  };
+  const setQty = (id, qty) =>
+    setCart((c) => (qty <= 0 ? c.filter((i) => i.id !== id) : c.map((i) => (i.id === id ? { ...i, qty: Math.min(qty, 100) } : i))));
+  const clearCart = () => setCart([]);
+
+  // A guest who tries to check out is asked to log in or register
+  const requireLogin = () => {
+    setAuthNotice('Please log in or create an account to complete your checkout.');
+    setAuthOpen(true);
+  };
   const [menuOpen, setMenuOpen] = useState(false);
+  const [user, setUser] = useState(null);
+  const [authOpen, setAuthOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+
+  // Restore the login after a page refresh
+  useEffect(() => {
+    if (!getToken()) return;
+    api.me()
+      .then((d) => setUser(d.user))
+      .catch((err) => { if (err.status === 401) setToken(null); });
+  }, []);
+
+  const handleAuth = ({ token, user: u }) => {
+    setToken(token);
+    setUser(u);
+    setAuthOpen(false);
+    if (authNotice) {
+      setAuthNotice('');
+      setResumeCheckout(true); // carry on to the delivery details
+    }
+  };
+
+  const logout = () => {
+    setToken(null);
+    setUser(null);
+    setAccountOpen(false);
+  };
 
   useEffect(() => {
     supabase.auth.getSession().then(({ error }) => {
@@ -82,12 +148,36 @@ function App() {
             <a href="#about">About Us</a>
             <a href="#contact">Become a Reseller</a>
             <a href="#contact">Contact Us</a>
-            <a href="#contact" className="nav-login">Login / Register</a>
+            <a
+              href="#"
+              className="nav-login"
+              onClick={(e) => { e.preventDefault(); if (user) logout(); else setAuthOpen(true); }}
+            >
+              {user ? `Log out (${user.name.split(' ')[0]})` : 'Login / Register'}
+            </a>
           </nav>
           <div className="nav-actions">
             <button className="icon-btn" aria-label="Search"><Search size={24} /></button>
-            <button className="login-btn"><User size={24} /> Login / Register</button>
-            <button className="cart-btn" aria-label="Cart">
+            {user ? (
+              <div className="account">
+                <button className="login-btn" onClick={() => setAccountOpen((o) => !o)}>
+                  <User size={24} /> {user.name.split(' ')[0]}
+                </button>
+                {accountOpen && (
+                  <div className="account-menu">
+                    <strong>{user.name}</strong>
+                    <span>{user.email}</span>
+                    {user.role === 'admin' && <em className="admin-tag">Admin</em>}
+                    <button onClick={logout}>Log out</button>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <button className="login-btn" onClick={() => setAuthOpen(true)}>
+                <User size={24} /> Login / Register
+              </button>
+            )}
+            <button className="cart-btn" aria-label="Cart" onClick={() => setCartOpen(true)}>
               <ShoppingCart size={34} strokeWidth={1.6} />
               <span className="cart-badge">{cartCount}</span>
             </button>
@@ -112,7 +202,7 @@ function App() {
           <h2 className="section-title">Our Products</h2>
           <div className="product-grid">
             {products.map((p) => (
-              <article className="product-card" key={p.name}>
+              <article className="product-card" key={p.id}>
                 <img src={p.image} alt={p.name} />
                 <div className="product-info">
                   <h3>{p.name}</h3>
@@ -122,7 +212,7 @@ function App() {
                     <li><Check size={16} strokeWidth={3} /> Ultra Soft</li>
                   </ul>
                   <span className="price">R{p.price}</span>
-                  <button className="add-btn" onClick={() => setCartCount((c) => c + 1)}>
+                  <button className="add-btn" onClick={() => addToCart(p)}>
                     <ShoppingCart size={18} /> Add to Cart
                   </button>
                 </div>
@@ -159,6 +249,27 @@ function App() {
         <p>Bringing comfort to every home.</p>
         <small>© {new Date().getFullYear()} NM Crown Soft Tissues. All rights reserved.</small>
       </footer>
+
+      <CartDrawer
+        open={cartOpen}
+        onClose={() => setCartOpen(false)}
+        cart={cart}
+        setQty={setQty}
+        clearCart={clearCart}
+        user={user}
+        onNeedLogin={requireLogin}
+        onSessionExpired={() => { logout(); requireLogin(); }}
+        resume={resumeCheckout}
+        onResumed={() => setResumeCheckout(false)}
+      />
+
+      {authOpen && (
+        <AuthModal
+          notice={authNotice}
+          onClose={() => { setAuthOpen(false); setAuthNotice(''); }}
+          onAuth={handleAuth}
+        />
+      )}
     </div>
   );
 }
