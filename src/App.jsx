@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   Truck, ShieldCheck, Headset, Search, User, ShoppingCart,
-  ChevronDown, ChevronRight, Check, Gem, Feather,
+  ChevronDown, ChevronRight, Check, Gem, Feather, Menu, X, MessageCircle,
 } from 'lucide-react';
 import { supabase } from './lib/supabase';
 import './App.css';
@@ -47,6 +47,7 @@ function Logo({ className = '' }) {
 
 function App() {
   const [cartCount, setCartCount] = useState(0);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ error }) => {
@@ -66,13 +67,22 @@ function App() {
 
       <div className="stage">
         <header className="navbar">
+          <button
+            className="menu-btn"
+            aria-label="Menu"
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen((o) => !o)}
+          >
+            {menuOpen ? <X size={26} /> : <Menu size={26} />}
+          </button>
           <a href="#home" className="brand"><Logo /></a>
-          <nav>
+          <nav className={menuOpen ? 'open' : ''} onClick={() => setMenuOpen(false)}>
             <a href="#home" className="active">Home</a>
             <a href="#products">Products <ChevronDown size={16} /></a>
             <a href="#about">About Us</a>
             <a href="#contact">Become a Reseller</a>
             <a href="#contact">Contact Us</a>
+            <a href="#contact" className="nav-login">Login / Register</a>
           </nav>
           <div className="nav-actions">
             <button className="icon-btn" aria-label="Search"><Search size={24} /></button>
@@ -140,7 +150,7 @@ function App() {
         <section className="contact-section" id="contact">
           <h2>Ready to experience NM Crown?</h2>
           <p>Contact us for orders, reseller enquiries and nationwide delivery.</p>
-          <a href="https://wa.me/27764832370" className="primary-btn">WhatsApp Us</a>
+          <a href="https://wa.me/27764832370" className="primary-btn whatsapp-btn"><MessageCircle size={20} /> WhatsApp Us</a>
         </section>
       </main>
 

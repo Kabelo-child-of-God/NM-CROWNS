@@ -115,3 +115,70 @@ footer small{font-size:12px;color:#c9b296}
   .features{grid-template-columns:1fr}
   .features div{border:0;justify-content:flex-start}
 }
+
+/* ===== Mobile redesign ===== */
+.menu-btn,.nav-login{display:none}
+
+@media(max-width:768px){
+  /* announcement bar: one slim, swipeable line */
+  .announcement{flex-wrap:nowrap;justify-content:flex-start;gap:20px;padding:7px 4%;font-size:11px;overflow-x:auto;white-space:nowrap;scrollbar-width:none}
+  .announcement::-webkit-scrollbar{display:none}
+  .announcement span{gap:6px;flex:none}
+  .announcement svg{width:14px;height:14px}
+
+  /* header: hamburger and cart on the sides, full desktop-style logo in the middle */
+  .navbar{display:flex;flex-wrap:nowrap;justify-content:center;align-items:flex-start;height:auto;padding:8px 4% 6px;gap:0}
+  .menu-btn{display:inline-flex;align-items:center;justify-content:center;width:42px;height:42px;background:none;border:0;color:var(--ink);padding:0;position:absolute;left:3%;top:8px;z-index:6}
+  .brand{flex:none;height:auto;display:flex;justify-content:center}
+  .brand .logo{position:static;font-size:9px}
+  .nav-actions{position:absolute;right:4%;top:14px;gap:0;z-index:6}
+  .icon-btn,.login-btn{display:none}
+  .cart-btn svg{width:28px;height:28px}
+
+  /* menu drops down under the header */
+  nav{display:none;position:absolute;top:100%;left:0;right:0;order:0;width:auto;flex-direction:column;align-items:stretch;flex-wrap:nowrap;gap:0;padding:6px 6% 12px;background:#fffaf3;border-top:1px solid var(--line);box-shadow:0 14px 24px rgba(58,36,16,.14);font-size:17px}
+  nav.open{display:flex}
+  nav a,nav a.active{padding:14px 4px;border-radius:0;border-bottom:1px solid #efe0c8;background:none;color:var(--ink);font-weight:500}
+  nav a.active{color:var(--gold);font-weight:700}
+  nav a:last-child{border-bottom:0}
+  .nav-login{display:inline-flex}
+
+  /* hero: smaller headline, full image, prominent button */
+  .hero-content{padding:22px 6% 8px}
+  .eyebrow{font-size:10px;letter-spacing:.25em;margin-bottom:8px}
+  .hero h1{font-size:30px;line-height:1.12}
+  .hero-content p{font-size:14px;margin:10px 0 16px}
+  .hero .primary-btn{display:flex;justify-content:center;width:100%;max-width:340px;margin:0 auto;padding:15px 20px;font-size:18px;box-shadow:0 8px 18px rgba(169,124,23,.35)}
+  .hero-visual{padding:14px 4% 0}
+  .hero-visual img{border-radius:14px}
+
+  /* products: one card per row, image left and details right (like the design) */
+  .section-title{font-size:22px;gap:12px;padding:20px 5% 12px}
+  .product-grid{grid-template-columns:1fr;gap:14px;padding:0 4% 20px}
+  .product-card{flex-direction:row;align-items:center;gap:12px;padding:12px;border-radius:16px}
+  .product-card img{width:42%;border-radius:10px}
+  .product-info{flex:1;width:auto}
+  .product-info h3{font-size:22px;margin:0 0 6px;text-align:left}
+  .product-info ul{margin:0 0 8px}
+  .product-info li{font-size:14px;gap:6px;margin:3px 0}
+  .product-info li svg{width:15px;height:15px}
+  .price{font-size:22px;padding:4px;margin-bottom:7px}
+  .add-btn{font-size:15px;padding:9px 6px;gap:7px}
+  .add-btn svg{width:16px;height:16px}
+
+  /* features: two columns */
+  .features{grid-template-columns:1fr 1fr;gap:14px 8px;padding:16px 4%}
+  .features div{flex-direction:column;justify-content:flex-start;text-align:center;gap:6px;font-size:13px;min-height:0;border:0}
+  .features svg{width:30px;height:30px}
+
+  /* why choose us */
+  .why{padding:16px 5%}
+  .why-text h2{font-size:20px;white-space:normal}
+  .why-text p{font-size:15px;margin-top:2px}
+
+  /* contact: full-width WhatsApp */
+  .contact-section{padding:28px 5% 32px}
+  .contact-section h2{font-size:24px}
+  .contact-section p{font-size:14px;margin-bottom:18px}
+  .whatsapp-btn{display:flex;justify-content:center;align-items:center;gap:10px;width:100%;padding:15px;font-size:18px}
+}
