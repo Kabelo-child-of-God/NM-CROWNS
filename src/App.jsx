@@ -1,19 +1,18 @@
-import { useEffect, useState } from 'react';
+﻿import { useEffect, useState } from 'react';
 import {
   Truck, ShieldCheck, Headset, Search, User, ShoppingCart,
   ChevronDown, ChevronRight, Check, Gem, Feather, Menu, X, MessageCircle,
 } from 'lucide-react';
 import { supabase } from './lib/supabase';
-import { api, getToken, setToken } from './lib/api';
 import AuthModal from './AuthModal';
 import CartDrawer from './CartDrawer';
 import './App.css';
 
 // Shown until the real products load from the API
 const FALLBACK_PRODUCTS = [
-  { id: 1, name: '18 Rolls', price: 140, image: '/images/p18.jpg' },
-  { id: 2, name: '24 Rolls', price: 180, image: '/images/p24.jpg' },
-  { id: 3, name: '48 Rolls', price: 300, image: '/images/p48.jpg' },
+  { id: 1, name: '18 Rolls', price: 140, resellerPrice: 105, image: '/images/p18.jpg' },
+  { id: 2, name: '24 Rolls', price: 180, resellerPrice: 135, image: '/images/p24.jpg' },
+  { id: 3, name: '48 Rolls', price: 300, resellerPrice: 270, image: '/images/p48.jpg' },
 ];
 
 function InstagramIcon({ size = 18 }) {
@@ -64,21 +63,82 @@ function App() {
   }, [cart]);
 
   useEffect(() => {
-    api.products()
-      .then((list) => { if (Array.isArray(list) && list.length) setProducts(list); })
-      .catch(() => { /* keep the fallback list */ });
+    let cancelled = false;
+
+    const loadProducts = async () => {
+      const { data, error } = await supabase
+        .from('products')
+        .select('id, name, customer_price, reseller_price, image')
+        .eq('active', true)
+        .order('name');
+
+      if (error) {
+        console.error('Could not load Supabase products:', error.message);
+        return;
+      }
+
+      if (!cancelled && Array.isArray(data) && data.length > 0) {
+        setProducts(data.map((p) => ({
+          id: p.id,
+          name: p.name,
+          price: Number(p.customer_price),
+          resellerPrice: Number(p.reseller_price),
+          image: p.image,
+        })));
+      }
+    };
+
+    loadProducts();
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  const addToCart = (p) => {
+  const addToCart = (p, pricingType = 'customer') => {
+    const price = pricingType === 'reseller'
+      ? (p.resellerPrice ?? ({ 1: 105, 2: 135, 3: 270 }[p.id]))
+      : p.price;
+
+    const cartKey = `${p.id}-${pricingType}`;
+
     setCart((c) => {
-      const found = c.find((i) => i.id === p.id);
-      if (found) return c.map((i) => (i.id === p.id ? { ...i, qty: Math.min(i.qty + 1, 100) } : i));
-      return [...c, { id: p.id, name: p.name, price: p.price, image: p.image, qty: 1 }];
+      const found = c.find((i) =>
+        (i.cartKey || `${i.id}-customer`) === cartKey
+      );
+
+      if (found) {
+        return c.map((i) =>
+          (i.cartKey || `${i.id}-customer`) === cartKey
+            ? { ...i, qty: Math.min(i.qty + 1, 100) }
+            : i
+        );
+      }
+
+      return [...c, {
+        id: p.id,
+        cartKey,
+        pricingType,
+        name: p.name,
+        price,
+        image: p.image,
+        qty: pricingType === 'reseller' ? 10 : 1,
+      }];
     });
+
     setCartOpen(true);
   };
-  const setQty = (id, qty) =>
-    setCart((c) => (qty <= 0 ? c.filter((i) => i.id !== id) : c.map((i) => (i.id === id ? { ...i, qty: Math.min(qty, 100) } : i))));
+
+  const setQty = (cartKey, qty) =>
+    setCart((c) => (
+      qty <= 0
+        ? c.filter((i) => (i.cartKey || `${i.id}-customer`) !== cartKey)
+        : c.map((i) =>
+            (i.cartKey || `${i.id}-customer`) === cartKey
+              ? { ...i, qty: Math.min(qty, 100) }
+              : i
+          )
+    ));
   const clearCart = () => setCart([]);
 
   // A guest who tries to check out is asked to log in or register
@@ -91,36 +151,91 @@ function App() {
   const [authOpen, setAuthOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
 
-  // Restore the login after a page refresh
+  // Restore the Supabase login after a page refresh
   useEffect(() => {
-    if (!getToken()) return;
-    api.me()
-      .then((d) => setUser(d.user))
-      .catch((err) => { if (err.status === 401) setToken(null); });
+    let mounted = true;
+
+    const loadProfile = async (authUser) => {
+      if (!authUser) {
+        if (mounted) setUser(null);
+        return;
+      }
+
+      const { data: profile, error } = await supabase
+        .from('profiles')
+        .select('id, full_name, email, phone, role, reseller_status')
+        .eq('id', authUser.id)
+        .single();
+
+      if (error) {
+        console.error('Could not load user profile:', error.message);
+        if (mounted) {
+          setUser({
+            id: authUser.id,
+            name: authUser.user_metadata?.full_name || '',
+            email: authUser.email,
+            phone: authUser.user_metadata?.phone || '',
+            role: 'customer',
+          });
+        }
+        return;
+      }
+
+      if (mounted) {
+        setUser({
+          id: profile.id,
+          name: profile.full_name,
+          email: profile.email,
+          phone: profile.phone,
+          role: profile.role,
+          reseller_status: profile.reseller_status,
+        });
+      }
+    };
+
+    supabase.auth.getSession().then(({ data, error }) => {
+      if (error) {
+        console.error('Supabase session error:', error.message);
+        return;
+      }
+      loadProfile(data.session?.user || null);
+    });
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(
+      (_event, session) => {
+        queueMicrotask(() => {
+          loadProfile(session?.user || null);
+        });
+      }
+    );
+
+    return () => {
+      mounted = false;
+      subscription.unsubscribe();
+    };
   }, []);
 
-  const handleAuth = ({ token, user: u }) => {
-    setToken(token);
+  const handleAuth = (u) => {
     setUser(u);
     setAuthOpen(false);
     if (authNotice) {
       setAuthNotice('');
-      setResumeCheckout(true); // carry on to the delivery details
+      setResumeCheckout(true);
     }
   };
 
-  const logout = () => {
-    setToken(null);
+  const logout = async () => {
+    const { error } = await supabase.auth.signOut();
+
+    if (error) {
+      console.error('Logout error:', error.message);
+    }
+
     setUser(null);
     setAccountOpen(false);
   };
 
-  useEffect(() => {
-    supabase.auth.getSession().then(({ error }) => {
-      if (error) console.error('Supabase connection error:', error.message);
-      else console.log('Supabase connection check passed.');
-    });
-  }, []);
+
 
   return (
     <div className="website">
@@ -211,10 +326,26 @@ function App() {
                     <li><Check size={16} strokeWidth={3} /> 350 Sheets</li>
                     <li><Check size={16} strokeWidth={3} /> Ultra Soft</li>
                   </ul>
-                  <span className="price">R{p.price}</span>
-                  <button className="add-btn" onClick={() => addToCart(p)}>
-                    <ShoppingCart size={18} /> Add to Cart
-                  </button>
+                  <div className="product-prices">
+                    <div className="price-option">
+                      <span className="price-label">Normal customer price</span>
+                      <span className="price">R{p.price}</span>
+                      <button className="add-btn" onClick={() => addToCart(p, 'customer')}>
+                        <ShoppingCart size={16} /> Add customer price
+                      </button>
+                    </div>
+
+                    <div className="price-option reseller-option">
+                      <span className="price-label">Reseller price</span>
+                      <span className="price reseller-price">
+                        R{p.resellerPrice ?? ({ 1: 105, 2: 135, 3: 270 }[p.id])}
+                      </span>
+                      <small>Minimum 10 packs combined</small>
+                      <button className="add-btn reseller-add-btn" onClick={() => addToCart(p, 'reseller')}>
+                        <ShoppingCart size={16} /> Add reseller price
+                      </button>
+                    </div>
+                  </div>
                 </div>
               </article>
             ))}
@@ -247,7 +378,7 @@ function App() {
       <footer>
         <Logo className="logo-small" />
         <p>Bringing comfort to every home.</p>
-        <small>© {new Date().getFullYear()} NM Crown Soft Tissues. All rights reserved.</small>
+        <small>Â© {new Date().getFullYear()} NM Crown Soft Tissues. All rights reserved.</small>
       </footer>
 
       <CartDrawer
@@ -275,3 +406,4 @@ function App() {
 }
 
 export default App;
+

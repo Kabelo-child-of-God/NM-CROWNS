@@ -245,3 +245,107 @@ footer small{font-size:12px;color:#c9b296}
 .done h3{margin:0 0 6px;font-size:24px}
 .done p{margin:6px 0;color:#6b5238;font-size:15px}
 .done .ref{display:inline-block;margin:8px 0;padding:8px 18px;border-radius:24px;background:#fbf1dc;color:var(--ink);font-weight:700;font-size:20px;letter-spacing:.04em}
+/* ===== Customer and reseller pricing ===== */
+.product-prices {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.price-option {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+}
+
+.price-label {
+  color: #6b5238;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.price-option .price {
+  margin: 0;
+}
+
+.reseller-option {
+  border: 1px solid #c9a34d;
+  background: #fffaf0;
+}
+
+.reseller-price {
+  background: linear-gradient(180deg, #687d54, #405b35);
+}
+
+.reseller-option small {
+  color: #6b5238;
+  text-align: center;
+  font-size: 11px;
+}
+
+.reseller-add-btn {
+  background: #526b43;
+}
+
+.reseller-add-btn:hover {
+  background: #405735;
+}
+
+.reseller-notice {
+  padding: 12px;
+  margin: 8px 0 14px;
+  border: 1px solid #d6a84b;
+  border-radius: 12px;
+  background: #fff8e9;
+  color: #60491f;
+  font-size: 13px;
+}
+
+.reseller-notice p {
+  margin: 5px 0;
+}
+
+.reseller-notice small {
+  display: block;
+  margin-top: 6px;
+}
+
+.minimum-met {
+  border-color: #64875b;
+  background: #f1f7ed;
+  color: #36552e;
+}
+
+.minimum-pending {
+  border-color: #d6a84b;
+  background: #fff8e9;
+}
+
+@media (max-width: 560px) {
+  .product-prices {
+    gap: 7px;
+  }
+
+  .price-option {
+    padding: 8px;
+  }
+
+  .price-label {
+    font-size: 11px;
+  }
+
+  .price-option .price {
+    font-size: 19px;
+  }
+
+  .price-option .add-btn {
+    font-size: 12px;
+    padding: 8px 4px;
+  }
+}

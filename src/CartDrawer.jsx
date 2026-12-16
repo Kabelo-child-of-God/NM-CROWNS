@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+﻿import { useEffect, useState } from 'react';
 import { X, Minus, Plus, Trash2, ShoppingCart, Check } from 'lucide-react';
-import { api } from './lib/api';
+import { supabase } from './lib/supabase';
 
 const PROVINCES = [
   'Eastern Cape', 'Free State', 'Gauteng', 'KwaZulu-Natal', 'Limpopo',
@@ -25,6 +25,11 @@ export default function CartDrawer({
   const [order, setOrder] = useState(null);
 
   const subtotal = cart.reduce((s, i) => s + i.price * i.qty, 0);
+  const resellerPackCount = cart
+    .filter((i) => i.pricingType === 'reseller')
+    .reduce((s, i) => s + i.qty, 0);
+  const hasResellerItems = resellerPackCount > 0;
+  const resellerMinimumMet = resellerPackCount >= 10;
 
   // Fill in what we already know about the customer
   useEffect(() => {
@@ -72,6 +77,10 @@ export default function CartDrawer({
 
   const startCheckout = () => {
     if (!cart.length) return;
+    if (hasResellerItems && !resellerMinimumMet) {
+      setError('Reseller orders require at least 10 packs in total. You currently have ' + resellerPackCount + '.');
+      return;
+    }
     if (!user) return onNeedLogin(); // guests must log in or register first
     setError('');
     setStep('details');
@@ -93,27 +102,46 @@ export default function CartDrawer({
     const problem = validate();
     if (problem) return setError(problem);
 
+    if (hasResellerItems && !resellerMinimumMet) {
+      setError('Reseller orders require at least 10 packs in total.');
+      return;
+    }
+
     setBusy(true);
     setError('');
+
     try {
-      const { order: placed } = await api.createOrder({
-        customer: { name: form.name.trim(), email: form.email.trim(), phone: form.phone.trim() },
-        address: {
-          line1: form.line1.trim(),
-          city: form.city.trim(),
-          province: form.province,
-          postalCode: form.postalCode.trim(),
+      const { data, error: rpcError } = await supabase.rpc('create_order', {
+        p_payload: {
+          customer: {
+            name: form.name.trim(),
+            email: form.email.trim(),
+            phone: form.phone.trim(),
+          },
+          address: {
+            line1: form.line1.trim(),
+            city: form.city.trim(),
+            province: form.province,
+            postalCode: form.postalCode.trim(),
+          },
+          notes: form.notes.trim() || '',
+          paymentMethod: form.paymentMethod,
+          items: cart.map((i) => ({
+            productId: i.id,
+            quantity: i.qty,
+            pricingType: i.pricingType || 'customer',
+          })),
         },
-        notes: form.notes.trim() || undefined,
-        paymentMethod: form.paymentMethod,
-        items: cart.map((i) => ({ productId: i.id, quantity: i.qty })),
       });
-      setOrder(placed);
+
+      if (rpcError) throw rpcError;
+      if (!data?.order) throw new Error('The order could not be confirmed.');
+
+      setOrder(data.order);
       setStep('done');
       clearCart();
     } catch (err) {
-      if (err.status === 401) onSessionExpired(); // login expired: ask again
-      else setError(err.message);
+      setError(err.message || 'Something went wrong while placing your order.');
     } finally {
       setBusy(false);
     }
@@ -139,18 +167,18 @@ export default function CartDrawer({
                 </div>
               ) : (
                 cart.map((i) => (
-                  <div className="cart-row" key={i.id}>
+                  <div className="cart-row" key={i.cartKey || `${i.id}-customer`}>
                     <img src={i.image} alt={i.name} />
                     <div className="cart-row-info">
                       <strong>{i.name}</strong>
-                      <span>{rand(i.price)} each</span>
+                      <span>{rand(i.price)} each Â· {i.pricingType === 'reseller' ? 'Reseller price' : 'Customer price'}</span>
                       <div className="qty">
-                        <button aria-label="Fewer" onClick={() => setQty(i.id, i.qty - 1)}><Minus size={16} /></button>
+                        <button aria-label="Fewer" onClick={() => setQty(i.cartKey || `${i.id}-customer`, i.qty - 1)}><Minus size={16} /></button>
                         <b>{i.qty}</b>
-                        <button aria-label="More" onClick={() => setQty(i.id, i.qty + 1)}><Plus size={16} /></button>
+                        <button aria-label="More" onClick={() => setQty(i.cartKey || `${i.id}-customer`, i.qty + 1)}><Plus size={16} /></button>
                       </div>
                     </div>
-                    <button className="remove-btn" aria-label={`Remove ${i.name}`} onClick={() => setQty(i.id, 0)}>
+                    <button className="remove-btn" aria-label={`Remove ${i.name}`} onClick={() => setQty(i.cartKey || `${i.id}-customer`, 0)}>
                       <Trash2 size={20} />
                     </button>
                   </div>
@@ -159,8 +187,25 @@ export default function CartDrawer({
             </div>
             {cart.length > 0 && (
               <div className="drawer-foot">
+                {hasResellerItems && (
+                  <div className={`reseller-notice ${resellerMinimumMet ? 'minimum-met' : 'minimum-pending'}`}>
+                    <strong>Reseller order</strong>
+                    <p>
+                      Reseller packs: {resellerPackCount} / 10 minimum
+                    </p>
+                    <p>
+                      {resellerMinimumMet
+                        ? 'Minimum reached. Your reseller order qualifies.'
+                        : `Add ${10 - resellerPackCount} more reseller pack(s) to qualify.`}
+                    </p>
+                    <small>
+                      Only reseller-priced packs count towards the 10-pack minimum.
+                    </small>
+                  </div>
+                )}
                 <div className="sum-row"><span>Subtotal</span><span>{rand(subtotal)}</span></div>
                 {!user && <p className="drawer-hint">You'll be asked to log in or create an account to check out.</p>}
+                {error && <div className="auth-error" role="alert">{error}</div>}
                 <button className="btn-gold" onClick={startCheckout}>Checkout</button>
               </div>
             )}
@@ -170,9 +215,16 @@ export default function CartDrawer({
         {step === 'details' && (
           <form className="co-form" onSubmit={placeOrder} noValidate style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
             <div className="drawer-body">
-              <button type="button" className="link-back" onClick={() => setStep('cart')}>← Back to cart</button>
+              {hasResellerItems && (
+                <div className="reseller-notice">
+                  <strong>Important â€“ Reseller Orders</strong>
+                  <p>Reseller pricing is available only when your order contains at least 10 packs in total. You may mix 18-roll, 24-roll and 48-roll packs. Only reseller-priced packs count towards this minimum.</p>
+                  <p>Your current reseller quantity: <strong>{resellerPackCount} packs</strong>.</p>
+                </div>
+              )}
+              <button type="button" className="link-back" onClick={() => setStep('cart')}>â† Back to cart</button>
               <div className="co-summary">
-                {cart.reduce((n, i) => n + i.qty, 0)} item(s) · Subtotal {rand(subtotal)}
+                {cart.reduce((n, i) => n + i.qty, 0)} item(s) Â· Subtotal {rand(subtotal)}
               </div>
 
               <label htmlFor="co-name">Full name</label>
@@ -223,7 +275,7 @@ export default function CartDrawer({
             </div>
             <div className="drawer-foot">
               <button className="btn-gold" type="submit" disabled={busy}>
-                {busy ? 'Placing your order…' : `Place order · ${rand(subtotal)}`}
+                {busy ? 'Placing your orderâ€¦' : `Place order Â· ${rand(subtotal)}`}
               </button>
             </div>
           </form>
@@ -235,8 +287,8 @@ export default function CartDrawer({
               <div className="done-icon"><Check size={34} strokeWidth={3} /></div>
               <h3>Thank you!</h3>
               <p>Your order has been received.</p>
-              <div className="ref">{order.reference}</div>
-              <p>Total: <b>{rand(order.total)}</b></p>
+              <div className="ref">Order reference: {order.id?.slice(0, 8).toUpperCase()}</div>
+              <p>Total: <b>{rand(order.subtotal)}</b></p>
               <p>We'll contact you shortly to confirm payment and delivery.</p>
               <button className="btn-gold" style={{ marginTop: 18 }} onClick={close}>Continue shopping</button>
             </div>
@@ -246,3 +298,6 @@ export default function CartDrawer({
     </>
   );
 }
+
+
+
