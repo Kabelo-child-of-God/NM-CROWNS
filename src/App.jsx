@@ -265,9 +265,23 @@ function App() {
             <a href="#about">About Us</a>
             <a href="#contact">Become a Reseller</a>
             <a href="#contact">Contact Us</a>
-            <a
-              href="#"
-              className="nav-login"
+
+{user?.role === 'admin' && (
+  <a
+    href="#admin"
+    onClick={(e) => {
+      e.preventDefault();
+      setAdminOpen(true);
+      setMenuOpen(false);
+    }}
+  >
+    Admin Dashboard
+  </a>
+)}
+
+<a
+  href="#"
+  className="nav-login"
               onClick={(e) => { e.preventDefault(); if (user) logout(); else setAuthOpen(true); }}
             >
               {user ? `Log out (${user.name.split(' ')[0]})` : 'Login / Register'}
