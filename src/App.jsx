@@ -7,6 +7,7 @@ import { supabase } from './lib/supabase';
 import AuthModal from './AuthModal';
 import CartDrawer from './CartDrawer';
 import './App.css';
+import AdminDashboard from './AdminDashboard';
 
 // Shown until the real products load from the API
 const FALLBACK_PRODUCTS = [
@@ -57,6 +58,7 @@ function App() {
   const [authNotice, setAuthNotice] = useState('');
   const [resumeCheckout, setResumeCheckout] = useState(false);
   const cartCount = cart.reduce((n, i) => n + i.qty, 0);
+  const [adminOpen, setAdminOpen] = useState(false);
 
   useEffect(() => {
     try { localStorage.setItem('nmcrown_cart', JSON.stringify(cart)); } catch { /* ignore */ }
@@ -279,13 +281,26 @@ function App() {
                   <User size={24} /> {user.name.split(' ')[0]}
                 </button>
                 {accountOpen && (
-                  <div className="account-menu">
-                    <strong>{user.name}</strong>
-                    <span>{user.email}</span>
-                    {user.role === 'admin' && <em className="admin-tag">Admin</em>}
-                    <button onClick={logout}>Log out</button>
-                  </div>
-                )}
+  <div className="account-menu">
+    <strong>{user.name}</strong>
+    <span>{user.email}</span>
+
+    {user.role === 'admin' && (
+      <>
+        <em className="admin-tag">Admin</em>
+        <button onClick={() => {
+          setAdminOpen(true);
+          setAccountOpen(false);
+        }}>
+          Admin Dashboard
+        </button>
+      </>
+    )}
+
+    <button onClick={logout}>Log out</button>
+  </div>
+)}
+                
               </div>
             ) : (
               <button className="login-btn" onClick={() => setAuthOpen(true)}>
@@ -401,9 +416,17 @@ function App() {
           onAuth={handleAuth}
         />
       )}
+
+      {adminOpen && user?.role === 'admin' && (
+        <AdminDashboard
+          user={user}
+          onBack={() => setAdminOpen(false)}
+        />
+      )}
     </div>
   );
 }
 
 export default App;
+
 
